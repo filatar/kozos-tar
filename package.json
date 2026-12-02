@@ -1,0 +1,7 @@
+{
+  "name": "filatar-kozos-tar",
+  "private": true,
+  "description": "A Filatár közös nyomtatásibeállítás-tára (adatok + beküldő függvény)",
+  "license": "CC0-1.0",
+  "engines": { "node": ">=20" }
+}
