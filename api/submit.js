@@ -19779,6 +19779,12 @@ function settingsMatch(found, existing) {
   }
   return true;
 }
+var FIRST_LAYER_KEYS = ["nozzle_temp_c", "bed_temp_c"];
+function firstLayerOf(settings, key) {
+  const r = readRange(settings, key);
+  const f = num(settings[`${key}_first`]);
+  return r && f !== null && (f === r.min || f === r.max) ? f : null;
+}
 var num = (v) => {
   if (typeof v === "number" && Number.isFinite(v)) return v;
   if (typeof v === "string" && /^\s*-?\d+(?:[.,]\d+)?\s*$/.test(v)) return Number(v.replace(",", "."));
@@ -19840,7 +19846,27 @@ function cleanHubSettings(raw) {
     out[`${p.key}_min`] = Math.min(a, b);
     out[`${p.key}_max`] = Math.max(a, b);
   }
+  for (const k of FIRST_LAYER_KEYS) {
+    const v = raw[`${k}_first`];
+    if (typeof v !== "number" || !Number.isFinite(v)) continue;
+    const f = Math.round(v * 1e4) / 1e4, lo = out[`${k}_min`], hi = out[`${k}_max`];
+    if (lo !== hi && (f === lo || f === hi)) out[`${k}_first`] = f;
+  }
   return out.nozzle_temp_c_min !== void 0 ? out : null;
+}
+function firstLayerEnd(settings, key) {
+  const f = firstLayerOf(settings, key), r = readRange(settings, key);
+  return f === null || !r || r.min === r.max ? null : f === r.min ? "min" : "max";
+}
+var sameFirstLayer = (a, b) => FIRST_LAYER_KEYS.every((k) => {
+  const x = firstLayerEnd(a, k), y = firstLayerEnd(b, k);
+  return !x || !y || x === y;
+});
+function fillFirstLayer(target, from) {
+  for (const k of FIRST_LAYER_KEYS) {
+    const end = firstLayerEnd(from, k), r = readRange(target, k);
+    if (end && r && r.min !== r.max && !firstLayerEnd(target, k)) target[`${k}_first`] = end === "min" ? r.min : r.max;
+  }
 }
 var installSchema = external_exports.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
 var num2 = (lo, hi) => external_exports.number().finite().min(lo).max(hi);
@@ -19936,8 +19962,9 @@ function applySubmission(index, sub, ctx) {
     index.filaments[key] = f;
   }
   const s = sub.setting;
-  const match = rankVariants(f.variants).find((v2) => printerKey(v2.printer) === printerKey(s.printer) && sameNozzle(v2.nozzle, s.nozzle) && settingsMatch(s.settings, v2.settings));
+  const match = rankVariants(f.variants).find((v2) => printerKey(v2.printer) === printerKey(s.printer) && sameNozzle(v2.nozzle, s.nozzle) && settingsMatch(s.settings, v2.settings) && sameFirstLayer(s.settings, v2.settings));
   if (match) {
+    fillFirstLayer(match.settings, s.settings);
     const result = vote(match, s.prints);
     index.updatedAt = ctx.now;
     return { ok: true, result, key, variantId: match.id, filament: f };
