@@ -19873,10 +19873,13 @@ function parseSubmission(raw) {
   if (kind === "vote") {
     const r2 = voteSub.safeParse(raw);
     if (!r2.success) return { ok: false, error: "invalid" };
-    return { ok: true, value: { kind: "vote", install: r2.data.install.toLowerCase(), nickname: cleanNickname(r2.data.nickname), key: r2.data.key, variantId: r2.data.variantId, prints: r2.data.prints } };
+    const nickname = cleanNickname(r2.data.nickname);
+    if (!nickname) return { ok: false, error: "nickname" };
+    return { ok: true, value: { kind: "vote", install: r2.data.install.toLowerCase(), nickname, key: r2.data.key, variantId: r2.data.variantId, prints: r2.data.prints } };
   }
   const r = settingSub.safeParse(raw);
   if (!r.success) return { ok: false, error: "invalid" };
+  if (!cleanNickname(r.data.nickname)) return { ok: false, error: "nickname" };
   const f = r.data.filament, s = r.data.setting;
   const manufacturer = cleanText(f.manufacturer, HUB_LIMITS.text), product = cleanText(f.product, HUB_LIMITS.text), material = cleanText(f.material, 60);
   const printer = cleanText(s.printer, HUB_LIMITS.text);
@@ -19905,7 +19908,10 @@ function applySubmission(index, sub, ctx) {
     const mine = v2.votes.find((x) => x.h === ctx.hash);
     if (mine) {
       mine.prints = Math.max(mine.prints, prints);
-      if (sub.nickname && !mine.by) mine.by = sub.nickname;
+      if (sub.nickname) {
+        mine.by = sub.nickname;
+        if (v2.votes[0]?.h === ctx.hash) v2.by = sub.nickname;
+      }
       return "already";
     }
     if (v2.votes.length >= HUB_LIMITS.votesPerVariant) return "already";
@@ -20118,7 +20124,7 @@ async function handleSubmission(raw, ip, env, fetcher = fetch, now = /* @__PURE_
     const answer = { ok: true, result: r.result, key: r.key, variantId: r.variantId, filament: r.filament };
     if (JSON.stringify(base.index) === before) return { status: 200, body: answer };
     const variant = r.filament.variants.find((v) => v.id === r.variantId);
-    const message = `${r.result === "created" ? "\xDAj be\xE1ll\xEDt\xE1s" : "Bev\xE1lt"}: ${r.key}${variant ? ` (${variant.printer})` : ""}`;
+    const message = `${r.result === "created" ? "\xDAj be\xE1ll\xEDt\xE1s" : r.result === "voted" ? "Bev\xE1lt" : "Friss\xEDt\xE9s"}: ${r.key}${variant ? ` (${variant.printer})` : ""}`;
     const ok = await gh.write(base, { "index.json": JSON.stringify(base.index) + "\n", [`filaments/${r.key}.json`]: filamentFile(r.filament) }, message);
     if (ok) return { status: 200, body: answer };
   }
