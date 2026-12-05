@@ -19819,12 +19819,29 @@ function cleanNickname(v) {
   return s && /^[\p{L}\p{N} ._-]+$/u.test(s) ? s : null;
 }
 var slug = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+var FINISH_CANON = {
+  matt: "matte",
+  mat: "matte",
+  matte: "matte",
+  fenyes: "glossy",
+  glossy: "glossy",
+  glanzend: "glossy",
+  gloss: "glossy",
+  selyem: "silk",
+  selymes: "silk",
+  silk: "silk",
+  seide: "silk",
+  seidig: "silk"
+};
+var keySlug = (s) => slug(s.replace(/\+/g, " plus "));
 function filamentKey(f) {
-  const m = slug(f.manufacturer);
-  let p = slug(f.product);
+  const m = keySlug(f.manufacturer);
+  let p = keySlug(f.product);
   if (!m || !p) return null;
-  const finish = f.finish ? slug(f.finish) : "";
-  if (finish && finish !== "normal" && finish !== "standard" && !p.includes(finish)) p += `-${finish}`;
+  const raw = f.finish ? slug(f.finish) : "";
+  const finish = FINISH_CANON[raw] ?? raw;
+  const inProduct = p.split("-").some((w) => (FINISH_CANON[w] ?? w) === finish);
+  if (finish && finish !== "normal" && finish !== "standard" && !inProduct) p += `-${finish}`;
   if (typeof f.diameter === "number" && Number.isFinite(f.diameter) && Math.abs(f.diameter - 1.75) > 0.05) p += `-${Math.round(f.diameter * 100) / 100}`;
   return `${m}/${p}`;
 }
@@ -19894,6 +19911,33 @@ var voteSub = external_exports.object({
   variantId: external_exports.string().regex(/^[a-z0-9-]{8,64}$/i),
   prints: external_exports.number().int().min(0).max(1e5).default(0)
 });
+var filamentSub = external_exports.object({
+  kind: external_exports.literal("filament"),
+  install: installSchema,
+  nickname: external_exports.unknown().optional(),
+  filament: external_exports.object({
+    manufacturer: external_exports.string().max(120),
+    product: external_exports.string().max(160),
+    material: external_exports.string().max(60),
+    materialRaw: external_exports.string().max(80).nullish(),
+    colorName: external_exports.string().max(80).nullish(),
+    colorHex: external_exports.string().max(9).nullish(),
+    colorHexes: external_exports.string().max(120).nullish(),
+    multiColorDirection: external_exports.string().max(20).nullish(),
+    diameter: num2(1, 3.5).nullish(),
+    netWeightG: num2(1, 2e4).nullish(),
+    spoolWeightG: num2(0, 5e3).nullish(),
+    density: num2(0.5, 3).nullish(),
+    nozzleMin: num2(150, 500).nullish(),
+    nozzleMax: num2(150, 500).nullish(),
+    bedMin: num2(0, 200).nullish(),
+    bedMax: num2(0, 200).nullish(),
+    chamberMin: num2(0, 120).nullish(),
+    chamberMax: num2(0, 120).nullish(),
+    dryingTempC: num2(20, 200).nullish(),
+    dryingTimeH: num2(0, 96).nullish()
+  })
+});
 function parseSubmission(raw) {
   const kind = raw && typeof raw === "object" ? raw.kind : void 0;
   if (kind === "vote") {
@@ -19902,6 +19946,44 @@ function parseSubmission(raw) {
     const nickname = cleanNickname(r2.data.nickname);
     if (!nickname) return { ok: false, error: "nickname" };
     return { ok: true, value: { kind: "vote", install: r2.data.install.toLowerCase(), nickname, key: r2.data.key, variantId: r2.data.variantId, prints: r2.data.prints } };
+  }
+  if (kind === "filament") {
+    const r2 = filamentSub.safeParse(raw);
+    if (!r2.success) return { ok: false, error: "invalid" };
+    const nickname = cleanNickname(r2.data.nickname);
+    if (!nickname) return { ok: false, error: "nickname" };
+    const f2 = r2.data.filament;
+    const manufacturer2 = cleanText(f2.manufacturer, HUB_LIMITS.text), product2 = cleanText(f2.product, HUB_LIMITS.text), material2 = cleanText(f2.material, 60);
+    if (!manufacturer2 || !product2 || !material2) return { ok: false, error: "invalid" };
+    const hex1 = (v) => typeof v === "string" && /^#?[0-9a-fA-F]{6}$/.test(v.trim()) ? `#${v.trim().replace(/^#/, "")}`.toUpperCase() : null;
+    const hexes = (v) => {
+      if (typeof v !== "string") return null;
+      const parts = v.split(",").map((x) => hex1(x)).filter((x) => !!x);
+      return parts.length >= 2 && parts.length <= 8 ? parts.join(", ") : null;
+    };
+    const n = (x) => typeof x === "number" && Number.isFinite(x) ? x : null;
+    return { ok: true, value: { kind: "filament", install: r2.data.install.toLowerCase(), nickname, filament: {
+      manufacturer: manufacturer2,
+      product: product2,
+      material: material2,
+      materialRaw: cleanText(f2.materialRaw, 80),
+      colorName: cleanText(f2.colorName, 80),
+      colorHex: hex1(f2.colorHex),
+      colorHexes: hexes(f2.colorHexes),
+      multiColorDirection: f2.multiColorDirection === "coaxial" || f2.multiColorDirection === "longitudinal" ? f2.multiColorDirection : null,
+      diameter: n(f2.diameter),
+      netWeightG: n(f2.netWeightG),
+      spoolWeightG: n(f2.spoolWeightG),
+      density: n(f2.density),
+      nozzleMin: n(f2.nozzleMin),
+      nozzleMax: n(f2.nozzleMax),
+      bedMin: n(f2.bedMin),
+      bedMax: n(f2.bedMax),
+      chamberMin: n(f2.chamberMin),
+      chamberMax: n(f2.chamberMax),
+      dryingTempC: n(f2.dryingTempC),
+      dryingTimeH: n(f2.dryingTimeH)
+    } } };
   }
   const r = settingSub.safeParse(raw);
   if (!r.success) return { ok: false, error: "invalid" };
@@ -19924,12 +20006,17 @@ function parseSubmission(raw) {
     }
   };
 }
+var suggestionSlug = (f) => [slug(f.manufacturer) || "x", slug(f.product) || "x", f.colorName ? slug(f.colorName) || "n" : "n", f.diameter ? String(f.diameter).replace(".", "_") : "n"].join("~").slice(0, 120);
+function filamentSuggestionFile(sub, hash2, now) {
+  return JSON.stringify({ ...sub.filament, by: sub.nickname, install: hash2, at: now }, null, 2) + "\n";
+}
 var voteCount = (v) => v.votes.length;
 var printCount = (v) => v.votes.reduce((s, x) => s + (x.prints || 0), 0);
 function rankVariants(vs) {
   return [...vs].sort((a, b) => voteCount(b) - voteCount(a) || printCount(b) - printCount(a) || b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id));
 }
 function applySubmission(index, sub, ctx) {
+  if (sub.kind === "filament") return { ok: false, error: "invalid" };
   const vote = (v2, prints) => {
     const mine = v2.votes.find((x) => x.h === ctx.hash);
     if (mine) {
@@ -19991,6 +20078,42 @@ function applySubmission(index, sub, ctx) {
   }
   index.updatedAt = ctx.now;
   return { ok: true, result: "created", key, variantId: v.id, filament: f };
+}
+var NICKNAMES_FILE = "nicknames.json";
+var emptyNicknames = () => ({ format: HUB_FORMAT, byHash: {} });
+var nicknameKey = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+function parseNicknames(raw) {
+  if (!raw || typeof raw !== "object" || typeof raw.byHash !== "object" || !raw.byHash) return null;
+  const out = emptyNicknames();
+  for (const [h, n] of Object.entries(raw.byHash)) {
+    const nick = cleanNickname(n);
+    if (/^[0-9a-f]{8,64}$/.test(h) && nick) out.byHash[h] = nick;
+  }
+  return out;
+}
+function seedNicknames(names, index) {
+  const first = /* @__PURE__ */ new Map();
+  for (const f of Object.values(index.filaments))
+    for (const v of f.variants)
+      for (const x of v.votes) {
+        const by = cleanNickname(x.by);
+        if (!by || names.byHash[x.h]) continue;
+        const was = first.get(x.h);
+        if (!was || x.at < was.at) first.set(x.h, { at: x.at, by });
+      }
+  const taken = new Set(Object.values(names.byHash).map(nicknameKey));
+  for (const [h, x] of [...first].sort((a, b) => a[1].at.localeCompare(b[1].at))) {
+    if (taken.has(nicknameKey(x.by))) continue;
+    names.byHash[h] = x.by;
+    taken.add(nicknameKey(x.by));
+  }
+}
+function checkNickname(names, hash2, nickname) {
+  const own2 = names.byHash[hash2];
+  if (own2) return nicknameKey(own2) === nicknameKey(nickname) ? { ok: true, bind: false } : { ok: false, error: "nicknameLocked", nickname: own2 };
+  const key = nicknameKey(nickname);
+  if (Object.values(names.byHash).some((n) => nicknameKey(n) === key)) return { ok: false, error: "nicknameTaken" };
+  return { ok: true, bind: true };
 }
 var dayRe = /^\d{4}-\d{2}-\d{2}$/;
 var voteSchema = external_exports.object({ h: external_exports.string().regex(/^[0-9a-f]{8,64}$/), by: external_exports.string().max(60).nullish(), at: external_exports.string().regex(dayRe), prints: external_exports.number().int().min(0).max(1e5).catch(0) });
@@ -20093,19 +20216,31 @@ function github(env, fetcher) {
     return r;
   };
   return {
-    /** a jelenlegi commit, a fája és az index.json (ha még nincs: üres tár) */
+    /** a jelenlegi commit, a fája, az index.json és a becenév-kötések (ha még nincsenek: üresek) */
     async read() {
       const ref = await (await call("GET", `/git/ref/heads/${env.branch}`)).json();
       const commit = ref.object.sha;
       const c = await (await call("GET", `/git/commits/${commit}`)).json();
-      let index = emptyIndex();
+      const file2 = async (name) => {
+        try {
+          return JSON.parse(await (await call("GET", `/contents/${name}?ref=${commit}`, void 0, "application/vnd.github.raw+json")).text());
+        } catch (e) {
+          if (e instanceof GitHubError && e.status === 404) return null;
+          throw e;
+        }
+      };
+      const index = parseIndex(await file2("index.json")) ?? emptyIndex();
+      const names = parseNicknames(await file2(NICKNAMES_FILE)) ?? emptyNicknames();
+      return { commit, tree: c.tree.sha, index, names };
+    },
+    /** Egy fájl nyers tartalma a megadott commitnál (null, ha nincs) – a filament-javaslatok duplikáció-szűréséhez. */
+    async getText(path, ref) {
       try {
-        const raw = await (await call("GET", `/contents/index.json?ref=${commit}`, void 0, "application/vnd.github.raw+json")).text();
-        index = parseIndex(JSON.parse(raw)) ?? emptyIndex();
+        return await (await call("GET", `/contents/${path}?ref=${ref}`, void 0, "application/vnd.github.raw+json")).text();
       } catch (e) {
-        if (!(e instanceof GitHubError && e.status === 404)) throw e;
+        if (e instanceof GitHubError && e.status === 404) return null;
+        throw e;
       }
-      return { commit, tree: c.tree.sha, index };
     },
     /** több fájl egy commitban; hamis, ha közben más írt (újra kell kezdeni) */
     async write(base, files, message) {
@@ -20143,16 +20278,38 @@ async function handleSubmission(raw, ip, env, fetcher = fetch, now = /* @__PURE_
   if (limited(`ip:${ip}`, 20, 10 * 6e4, now.getTime()) || limited(`in:${hash2}`, 30, 60 * 6e4, now.getTime())) return { status: 429, body: { ok: false, error: "rateLimited" } };
   const day = now.toISOString().slice(0, 10);
   const gh = github(env, fetcher);
+  if (sub.kind === "filament") {
+    const path = `filament-javaslatok/${suggestionSlug(sub.filament)}.json`;
+    const content = filamentSuggestionFile(sub, hash2, day);
+    const message = `Filament-javaslat: ${sub.filament.manufacturer} ${sub.filament.product}${sub.filament.colorName ? ` \xB7 ${sub.filament.colorName}` : ""}`;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const base = await gh.read();
+      const existing = await gh.getText(path, base.commit);
+      if (existing === content) return { status: 200, body: { ok: true, result: "already" } };
+      if (await gh.write(base, { [path]: content }, message)) return { status: 200, body: { ok: true, result: existing ? "updated" : "created" } };
+    }
+    return { status: 409, body: { ok: false, error: "busy" } };
+  }
   for (let attempt = 0; attempt < 3; attempt++) {
     const base = await gh.read();
     const before = JSON.stringify(base.index);
+    const namesBefore = JSON.stringify(base.names);
+    seedNicknames(base.names, base.index);
+    const nick = checkNickname(base.names, hash2, sub.nickname ?? "");
+    if (!nick.ok) return { status: 409, body: { ok: false, error: nick.error, ...nick.error === "nicknameLocked" ? { nickname: nick.nickname } : {} } };
+    if (nick.bind && sub.nickname) base.names.byHash[hash2] = sub.nickname;
+    else sub.nickname = base.names.byHash[hash2];
     const r = applySubmission(base.index, sub, { hash: hash2, now: day, newId: () => (0, import_node_crypto.randomUUID)().replace(/-/g, "").slice(0, 16) });
     if (!r.ok) return { status: r.error === "notFound" ? 404 : 400, body: { ok: false, error: r.error } };
     const answer = { ok: true, result: r.result, key: r.key, variantId: r.variantId, filament: r.filament };
-    if (JSON.stringify(base.index) === before) return { status: 200, body: answer };
+    const indexChanged = JSON.stringify(base.index) !== before;
+    const namesChanged = JSON.stringify(base.names) !== namesBefore;
+    if (!indexChanged && !namesChanged) return { status: 200, body: answer };
     const variant = r.filament.variants.find((v) => v.id === r.variantId);
-    const message = `${r.result === "created" ? "\xDAj be\xE1ll\xEDt\xE1s" : r.result === "voted" ? "Bev\xE1lt" : "Friss\xEDt\xE9s"}: ${r.key}${variant ? ` (${variant.printer})` : ""}`;
-    const ok = await gh.write(base, { "index.json": JSON.stringify(base.index) + "\n", [`filaments/${r.key}.json`]: filamentFile(r.filament) }, message);
+    const message = `${r.result === "created" ? "\xDAj be\xE1ll\xEDt\xE1s" : r.result === "voted" ? "Bev\xE1lt" : indexChanged ? "Friss\xEDt\xE9s" : "Becen\xE9v"}: ${r.key}${variant ? ` (${variant.printer})` : ""}`;
+    const files = indexChanged ? { "index.json": JSON.stringify(base.index) + "\n", [`filaments/${r.key}.json`]: filamentFile(r.filament) } : {};
+    if (namesChanged) files[NICKNAMES_FILE] = JSON.stringify(base.names, null, 2) + "\n";
+    const ok = await gh.write(base, files, message);
     if (ok) return { status: 200, body: answer };
   }
   return { status: 409, body: { ok: false, error: "busy" } };
