@@ -1,0 +1,44 @@
+{
+  "key": "smart-print/petg",
+  "manufacturer": "Smart Print",
+  "product": "PETG",
+  "material": "PETG",
+  "finish": null,
+  "diameter": 1.75,
+  "variants": [
+    {
+      "id": "c1f99318779f4445",
+      "printer": "Bambu Lab P2S",
+      "nozzle": 0.4,
+      "nozzleMaterial": null,
+      "settings": {
+        "nozzle_temp_c_min": 240,
+        "nozzle_temp_c_max": 245,
+        "bed_temp_c_min": 75,
+        "bed_temp_c_max": 85,
+        "fan_pct_min": 30,
+        "fan_pct_max": 50,
+        "flow_ratio_min": 0.95,
+        "flow_ratio_max": 0.95,
+        "max_volumetric_speed_min": 12,
+        "max_volumetric_speed_max": 12,
+        "nozzle_temp_c_first": 245,
+        "bed_temp_c_first": 75
+      },
+      "slicer": "Bambu Studio 02.09.02.65",
+      "slicerProfile": "SmartPrint PETG Basic @Bambu Lab P2S 0.4 nozzle",
+      "notes": "Ezekkel a beállításokkal nekem szépen nyomtat 0.4 essel. Nyitott ajtóval (nincsen még fenti szellőzöm) Az asztal hőfokot azért vettem lejjebb, mert 85 foknál nagyon tapadt a tálcára.",
+      "by": "GyaxyBoy",
+      "createdAt": "2026-12-11",
+      "updatedAt": "2026-12-11",
+      "votes": [
+        {
+          "h": "021a5e3f64019e59",
+          "by": "GyaxyBoy",
+          "at": "2026-12-11",
+          "prints": 3
+        }
+      ]
+    }
+  ]
+}
