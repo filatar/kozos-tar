@@ -1,0 +1,44 @@
+{
+  "key": "elegoo/pla-matte",
+  "manufacturer": "ELEGOO",
+  "product": "PLA",
+  "material": "PLA",
+  "finish": "matt",
+  "diameter": 1.75,
+  "variants": [
+    {
+      "id": "f7c5aa24758344df",
+      "printer": "Bambu Lab P2S",
+      "nozzle": 0.2,
+      "nozzleMaterial": null,
+      "settings": {
+        "nozzle_temp_c_min": 220,
+        "nozzle_temp_c_max": 220,
+        "bed_temp_c_min": 55,
+        "bed_temp_c_max": 55,
+        "fan_pct_min": 100,
+        "fan_pct_max": 100,
+        "flow_ratio_min": 0.98,
+        "flow_ratio_max": 0.98,
+        "max_volumetric_speed_min": 2,
+        "max_volumetric_speed_max": 2,
+        "retraction_mm_min": 0.8,
+        "retraction_mm_max": 0.8
+      },
+      "slicer": "Bambu Studio 02.09.02.65",
+      "slicerProfile": "Bambu PLA Basic @BBL P2S 0.2 nozzle",
+      "notes": null,
+      "by": "GyaxyBoy",
+      "createdAt": "2026-12-15",
+      "updatedAt": "2026-12-15",
+      "votes": [
+        {
+          "h": "021a5e3f64019e59",
+          "by": "GyaxyBoy",
+          "at": "2026-12-15",
+          "prints": 1
+        }
+      ]
+    }
+  ]
+}
